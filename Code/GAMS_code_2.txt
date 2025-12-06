@@ -1,0 +1,172 @@
+
+SETS I 'DMU' /1*N/;
+* N = number of DMUS
+
+SETS J 'inputs and outputs'         /Y, S, E, N, P, X1, X2, X3, X4, X5, X6, O/;
+
+Sets    IY(J)        /Y/
+        IS(J)        /S/
+        IE(J)        /E/
+        IN(J)        /N/
+        IP(J)        /P/
+        IX1(J)       /X1/
+        IX2(J)       /X2/
+        IX3(J)       /X3/
+        IX4(J)       /X4/
+        IX5(J)       /X5/
+        IX6(J)       /X6/
+        IO(J)        /O/
+        ;
+        
+SET JO(I) 'CURRENT DMU';
+
+TABLE DATA(I,J);
+$call gdxxrw mydata.xlsx trace=3 NaIn=N/A squeeze=n par=data rng=sheet1!a1 rdim=1 cdim=1
+$gdxIn mydata.gdx
+$onEps
+$load data
+$gdxIn
+display data;
+
+PARAMETER   Y(IY,I)
+            S(IS,I)
+            E(IE,I)
+            N(IN,I)
+            P(IP,I)
+            X1(IX1,I)
+            X2(IX2,I)
+            X3(IX3,I)
+            X4(IX4,I)
+            X5(IX5,I)
+            X6(IX6,I)
+            O(IO,I)
+            ;
+            
+Y(IY,I) = DATA(I,IY);
+S(IS,I) = DATA(I,IS);
+E(IE,I) = DATA(I,IE);
+N(IN,I) = DATA(I,IN);
+P(IP,I) = DATA(I,IP);
+X1(IX1,I) = DATA(I,IX1);
+X2(IX2,I) = DATA(I,IX2);
+X3(IX3,I) = DATA(I,IX3);
+X4(IX4,I) = DATA(I,IX4);
+X5(IX5,I) = DATA(I,IX5);
+X6(IX6,I) = DATA(I,IX6);
+O(IO,I)   = DATA(I,IO);
+                          
+POSITIVE VARIABLES
+W6(I)
+;
+
+VARIABLES
+WE(I)   
+WN(I)
+WP(I)
+W2(I)
+W3(I)
+W4(I)
+W5(I)
+W6(I)
+PHI(I)
+IRF_TE_DUAL1
+IRF_TE_DUAL2
+;
+
+EQUATIONS
+
+* DUAL
+*******************************
+OBJ_TE_DUAL1(I,IE,IN,IP,IX2,IX3,IX4,IX5,IX6)
+OBJ_TE_DUAL2(I,IE,IN,IP,IX2,IX3,IX4,IX5,IX6)
+CONST_1(I,IE,IN,IP,IX1,IX2,IX3,IX4,IX5,IX6)
+CONST_2(I,IE,IN,IP,IX1,IX2,IX3,IX4,IX5,IX6,IO)
+*******************************
+
+
+OBJ_TE_DUAL1(JO,IE,IN,IP,IX2,IX3,IX4,IX5,IX6)..      IRF_TE_DUAL1 =E= PHI(JO)+WE(JO)*E(IE,JO)+WN(JO)*N(IN,JO)+WP(JO)*P(IP,JO)+W2(JO)*X2(IX2,JO)
+                                                                                +W3(JO)*X3(IX3,JO)+W4(JO)*X4(IX4,JO)+W5(JO)* X5(IX5,JO)
+                                                                                -W6(JO)*X6(IX6,JO);
+
+OBJ_TE_DUAL2(JO,IE,IN,IP,IX2,IX3,IX4,IX5,IX6)..      IRF_TE_DUAL2 =E= WE(JO);
+
+
+CONST_1(I,IE,IN,IP,IX1,IX2,IX3,IX4,IX5,IX6)..
+SUM(JO, PHI(JO)+WE(JO)*E(IE,I) + WN(JO) *N(IN,I)+WP(JO)*P(IP,I)+W2(JO)*X2(IX2,I)+W3(JO)*X3(IX3,I)+W4(JO)*X4(IX4,I)+W5(JO)* X5(IX5,I)-W6(JO)*X6(IX6,I)
+    - X1(IX1,I)) =L= 0;
+    
+
+CONST_2(JO,IE,IN,IP,IX1,IX2,IX3,IX4,IX5,IX6,IO)..
+PHI(JO)+WE(JO)*E(IE,JO) + WN(JO) *N(IN,JO)+WP(JO)*P(IP,JO)+W2(JO)*X2(IX2,JO)+W3(JO)*X3(IX3,JO)+W4(JO)*X4(IX4,JO)+W5(JO)* X5(IX5,JO)-W6(JO)*X6(IX6,JO)
+     - O(IO,JO) =E= 0;
+
+******************************
+
+                        
+MODEL DUAL_E_VRTS1     /OBJ_TE_DUAL1,                        
+                        CONST_1
+                        /;
+
+$onText                    
+MODEL DUAL_E_VRTS2     /OBJ_TE_DUAL2,                        
+                        CONST_1,
+                        CONST_2
+                        /;
+$offText
+
+                        
+ALIAS(I,ITER);
+
+PARAMETERS
+E_IRF_VRTS_DUAL1(I)
+E_IRF_VRTS_DUAL2(I);
+
+LOOP(iter,
+jo(i) = NO;
+jo(iter) = YES;
+SOLVE DUAL_E_VRTS1 USING LP MAXIMIZING IRF_TE_DUAL1;
+E_IRF_VRTS_DUAL1(iter) = IRF_TE_DUAL1.l + EPS;
+);
+
+
+$onText
+LOOP(iter,
+jo(i) = NO;
+jo(iter) = YES;
+SOLVE DUAL_E_VRTS2 USING LP MINIMIZING IRF_TE_DUAL2;
+E_IRF_VRTS_DUAL2(iter) = IRF_TE_DUAL2.l + EPS;
+);
+$offText
+
+PARAMETERS
+
+WE_OUT(I)    
+WN_OUT(I)
+WP_OUT(I)  
+W2_OUT(I)  
+W3_OUT(I)  
+W4_OUT(I) 
+W5_OUT(I)
+W6_OUT(I)
+;
+
+
+WE_OUT(I)   = WE.L(I)    + EPS;
+WN_OUT(I)   = WN.L(I)   + EPS;
+WP_OUT(I)   = WP.L(I)   + EPS;
+W2_OUT(I)   = W2.L(I)   + EPS;
+W3_OUT(I)   = W3.L(I)   + EPS;
+W4_OUT(I)   = W4.L(I)   + EPS;
+W5_OUT(I)   = W5.L(I)   + EPS;
+W6_OUT(I)   = W6.L(I)   + EPS;
+
+execute_unload "results.gdx" E_IRF_VRTS_DUAL1 E_IRF_VRTS_DUAL2 WE_OUT;    
+
+                               
+execute 'gdxxrw.exe results.gdx o=results.xlsx squeeze=n par=E_IRF_VRTS_DUAL1 rng=eff!a1';
+
+$onText
+execute 'gdxxrw.exe results.gdx o=results.xlsx squeeze=n par=E_IRF_VRTS_DUAL2 rng=eff!a3';
+execute 'gdxxrw.exe results.gdx o=results.xlsx squeeze=n par=WE_OUT rng=eff!a5';
+$offText
+

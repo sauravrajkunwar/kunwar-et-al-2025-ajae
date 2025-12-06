@@ -1,0 +1,155 @@
+
+SETS I 'DMU' /1*N/;
+* N = number of DMUS
+
+SETS J 'inputs and outputs'         /Y, S, E, N, P, X1, X2, X3, X4, X5, X6, O/;
+
+Sets    IY(J)        /Y/
+        IS(J)        /S/
+        IE(J)        /E/
+        IN(J)        /N/
+        IP(J)        /P/
+        IX1(J)       /X1/
+        IX2(J)       /X2/
+        IX3(J)       /X3/
+        IX4(J)       /X4/
+        IX5(J)       /X5/
+        IX6(J)       /X6/
+        IO(J)        /O/
+        ;
+        
+SET JO(I) 'CURRENT DMU';
+
+TABLE DATA(I,J);
+$call gdxxrw mydata.xlsx trace=3 NaIn=N/A squeeze=n par=data rng=sheet1!a1 rdim=1 cdim=1
+$gdxIn mydata.gdx
+$onEps
+$load data
+$gdxIn
+display data;
+
+PARAMETER   Y(IY,I)
+            S(IS,I)
+            E(IE,I)
+            N(IN,I)
+            P(IP,I)
+            X1(IX1,I)
+            X2(IX2,I)
+            X3(IX3,I)
+            X4(IX4,I)
+            X5(IX5,I)
+            X6(IX6,I)
+            O(IO,I)
+            ;
+            
+Y(IY,I) = DATA(I,IY);
+S(IS,I) = DATA(I,IS);
+E(IE,I) = DATA(I,IE);
+N(IN,I) = DATA(I,IN);
+P(IP,I) = DATA(I,IP);
+X1(IX1,I) = DATA(I,IX1);
+X2(IX2,I) = DATA(I,IX2);
+X3(IX3,I) = DATA(I,IX3);
+X4(IX4,I) = DATA(I,IX4);
+X5(IX5,I) = DATA(I,IX5);
+X6(IX6,I) = DATA(I,IX6);
+O(IO,I)   = DATA(I,IO);
+                          
+POSITIVE VARIABLES
+WY(I)
+WS(I)
+W6(I)
+;
+
+VARIABLES   
+WN(I)
+WP(I)
+W2(I)
+W3(I)
+W4(I)
+W5(I)
+W6(I)
+PHI(I)
+IRF_TY_DUAL1
+IRF_TY_DUAL2
+;
+
+EQUATIONS
+
+* DUAL
+*******************************
+OBJ_TY_DUAL1(I,IY,IS,IN,IP,IX2,IX3,IX4,IX5,IX6)
+OBJ_TY_DUAL2(I,IS)
+CONST_1(I,IY,IS,IN,IP,IX1,IX2,IX3,IX4,IX5,IX6)
+CONST_2(I,IY,IS,IN,IP,IX1,IX2,IX3,IX4,IX5,IX6,IO)
+; 
+******************************
+
+
+OBJ_TY_DUAL1(JO,IY,IS,IN,IP,IX2,IX3,IX4,IX5,IX6)..      IRF_TY_DUAL1 =E= PHI(JO)+WY(JO)*Y(IY,JO)+WS(JO)*S(IS,JO)+WN(JO)*N(IN,JO)+WP(JO)*P(IP,JO)+W2(JO)*X2(IX2,JO)
+                                                                                +W3(JO)*X3(IX3,JO)+W4(JO)*X4(IX4,JO)+W5(JO)* X5(IX5,JO)-W6(JO)*X6(IX6,JO);
+OBJ_TY_DUAL2(JO,IS)..      IRF_TY_DUAL2 =E= WS(JO);
+
+CONST_1(I,IY,IS,IN,IP,IX1,IX2,IX3,IX4,IX5,IX6)..
+SUM(JO, PHI(JO)+WY(JO)*Y(IY,I)+WS(JO)*S(IS,I)+WN(JO)*N(IN,I)+WP(JO)*P(IP,I)+W2(JO)*X2(IX2,I)
+        +W3(JO)*X3(IX3,I)+W4(JO)*X4(IX4,I)+W5(JO)* X5(IX5,I)-W6(JO)*X6(IX6,I)- X1(IX1,I)) =L= 0;
+    
+
+CONST_2(JO,IY,IS,IN,IP,IX1,IX2,IX3,IX4,IX5,IX6,IO)..
+PHI(JO)+WY(JO)*Y(IY,JO)+WS(JO)*S(IS,JO)+WN(JO)*N(IN,JO)+WP(JO)*P(IP,JO)+W2(JO)*X2(IX2,JO)+W3(JO)*X3(IX3,JO)+W4(JO)*X4(IX4,JO)+W5(JO)* X5(IX5,JO)-W6(JO)*X6(IX6,JO)
+     - O(IO,JO) =E= 0;
+
+******************************
+
+                        
+MODEL DUAL_Y_VRTS1     /OBJ_TY_DUAL1,                        
+                        CONST_1
+                        /;
+
+$onText                    
+MODEL DUAL_Y_VRTS2     /OBJ_TY_DUAL2,                        
+                        CONST_1,
+                        CONST_2
+                        /;
+$offText
+
+                        
+ALIAS(I,ITER);
+
+PARAMETERS
+Y_IRF_VRTS_DUAL1(I)
+Y_IRF_VRTS_DUAL2(I);
+
+LOOP(iter,
+jo(i) = NO;
+jo(iter) = YES;
+SOLVE DUAL_Y_VRTS1 USING LP MAXIMIZING IRF_TY_DUAL1;
+Y_IRF_VRTS_DUAL1(iter) = IRF_TY_DUAL1.l + EPS;
+);
+
+
+$onText
+LOOP(iter,
+jo(i) = NO;
+jo(iter) = YES;
+SOLVE DUAL_Y_VRTS2 USING LP MAXIMIZING IRF_TY_DUAL2;
+Y_IRF_VRTS_DUAL2(iter) = IRF_TY_DUAL2.l + EPS;
+);
+$offText
+
+PARAMETERS
+WS_OUT(I)
+;
+
+WS_OUT(I)   = WS.L(I)+EPS;
+
+execute_unload "results.gdx" Y_IRF_VRTS_DUAL1 Y_IRF_VRTS_DUAL2 WS_OUT;    
+
+                               
+execute 'gdxxrw.exe results.gdx o=results.xlsx squeeze=n par=Y_IRF_VRTS_DUAL1 rng=eff!a1';
+
+$onText
+execute 'gdxxrw.exe results.gdx o=results.xlsx squeeze=n par=Y_IRF_VRTS_DUAL2 rng=eff!a3';
+execute 'gdxxrw.exe results.gdx o=results.xlsx squeeze=n par=WS_OUT rng=eff!a5';
+$offText
+
